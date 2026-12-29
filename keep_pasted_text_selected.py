@@ -8,38 +8,30 @@ class SampleListener(sublime_plugin.EventListener):
 
     def __init__(self):
         super().__init__()
-        self.start_selection = []
+        self.start_selections = {}
 
     def on_text_command(self, view, command, args):
-        # print ("About to execute " + command)
-
         if command == "paste_and_indent":
-            self.start_selection.clear()
-
-            for selection in view.sel():
-                self.start_selection.append( selection.begin() )
+            self.start_selections[view.id()] = [
+                (region.begin(), region.end()) for region in view.sel()
+            ]
 
     def on_post_text_command(self, view, command, args):
-        # print ("Finished executing " + command)
+        if command != "paste_and_indent":
+            return
 
-        if command == "paste_and_indent":
-            index = -1
-            selections = view.sel()
+        original = self.start_selections.pop(view.id(), None)
+        selections = view.sel()
+        if not original or len(original) != len(selections):
+            return
 
-            selection_offset  = 0
-            selections_count  = len( self.start_selection )
-            regions_to_create = []
+        regions = []
+        offset = 0
+        for (start, end), selection in zip(original, selections):
+            regions.append(sublime.Region(start + offset, selection.end()))
+            # Each caret already includes the net change of all preceding edits.
+            offset = selection.end() - end
 
-            for selection in selections:
-                index += 1
-
-                if index < selections_count:
-                    selected_region = sublime.Region( selection_offset + self.start_selection[index], selection.end() )
-                    regions_to_create.append( selected_region )
-
-                selection_offset = selection.end() - self.start_selection[index]
-                # print( "selection_offset:", selection_offset )
-
-            for region in regions_to_create:
-                selections.add( region )
-
+        selections.clear()
+        for region in regions:
+            selections.add(region)
